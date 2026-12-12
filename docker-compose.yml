@@ -1,0 +1,85 @@
+# Runs the whole DocForge system on your machine:  docker compose up --build
+#
+# Local stand-ins for AWS (free, no account needed):
+#   ElasticMQ = SQS-compatible queue      S3Mock = S3-compatible file storage
+# The app code uses the normal AWS SDKs, so on AWS you just remove the *_ENDPOINT settings.
+
+x-aws-local: &aws-local
+  AWS_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: local
+  AWS_SECRET_ACCESS_KEY: local
+  QUEUE_URL: http://elasticmq:9324/000000000000/document-jobs
+  BUCKET_NAME: docforge-documents
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: docforge
+      POSTGRES_PASSWORD: docforge
+      POSTGRES_DB: docforge
+    volumes:
+      - ./database:/docker-entrypoint-initdb.d:ro   # creates tables + demo data on first start
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docforge"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  elasticmq:
+    image: softwaremill/elasticmq-native
+    volumes:
+      - ./local-aws/elasticmq.conf:/opt/elasticmq.conf:ro
+    ports:
+      - "9324:9324"
+
+  s3mock:
+    image: adobe/s3mock
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: docforge-documents
+    ports:
+      - "9090:9090"
+
+  api-gateway:
+    build: ./api-gateway
+    environment:
+      <<: *aws-local
+      PORT: 3000
+      DATABASE_URL: postgres://docforge:docforge@postgres:5432/docforge
+      REDIS_URL: redis://redis:6379
+      SQS_ENDPOINT: http://elasticmq:9324
+      S3_ENDPOINT_FOR_LINKS: http://localhost:9090   # download links open in your browser
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      elasticmq: { condition: service_started }
+
+  pdf-worker:
+    build: ./pdf-worker
+    environment:
+      <<: *aws-local
+      DATABASE_URL: postgres://docforge:docforge@postgres:5432/docforge
+      REDIS_URL: redis://redis:6379
+      SQS_ENDPOINT: http://elasticmq:9324
+      S3_ENDPOINT: http://s3mock:9090
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      elasticmq: { condition: service_started }
+      s3mock: { condition: service_started }
+
+volumes:
+  postgres-data:
