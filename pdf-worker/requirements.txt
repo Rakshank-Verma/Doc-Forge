@@ -1,0 +1,7 @@
+boto3>=1.35          # AWS SDK: SQS queue + S3 storage
+psycopg[binary]>=3.2 # PostgreSQL driver
+redis>=5.0           # job-status cache
+Jinja2>=3.1          # fills HTML templates with data
+weasyprint>=70          # turns HTML into PDF
+Pillow>=10.4         # image processing (logo resizing)
+requests>=2.32       # sending webhooks
