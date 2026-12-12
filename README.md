@@ -148,8 +148,6 @@ cd pdf-worker && pip install -r requirements-dev.txt && python -m pytest
 
 ## Roadmap
 
-- [ ] Next.js dashboard (server-side rendered) for usage, p95 render time and failure rate
-- [ ] JWT login for the dashboard
 - [ ] Daily usage rollups from the events table (background job)
 - [ ] GitHub Actions CI/CD: run tests, build images, push to ECR, deploy to ECS Fargate
 - [ ] Load test with k6 and publish the results here
